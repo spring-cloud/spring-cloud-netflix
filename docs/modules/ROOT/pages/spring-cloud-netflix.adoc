@@ -65,6 +65,8 @@ The default application name (that is, the service ID), virtual host, and non-se
 Having `spring-cloud-starter-netflix-eureka-client` on the classpath makes the app into both a Eureka "`instance`" (that is, it registers itself) and a "`client`" (it can query the registry to locate other services).
 The instance behaviour is driven by `eureka.instance.*` configuration keys, but the defaults are fine if you ensure that your application has a value for `spring.application.name` (this is the default for the Eureka service ID or VIP).
 
+NOTE: `EurekaDiscoveryClient.getInstances(serviceId)` looks up instances by the non-secure virtual host name (VIP), rather than by `eureka.instance.appname` or `eureka.instance.instanceId`. By default, both the application name and the VIP come from `spring.application.name`. If you customize `eureka.instance.virtual-host-name`, a discovery request that still uses the application name may return no instances; keep the VIP aligned with the service ID used by callers, or pass the configured VIP to the lookup.
+
 See {github-code}/spring-cloud-netflix-eureka-client/src/main/java/org/springframework/cloud/netflix/eureka/EurekaInstanceConfigBean.java[EurekaInstanceConfigBean] and {github-code}/spring-cloud-netflix-eureka-client/src/main/java/org/springframework/cloud/netflix/eureka/EurekaClientConfigBean.java[EurekaClientConfigBean] for more details on the configurable options.
 
 To disable the Eureka Discovery Client, you can set `eureka.client.enabled` to `false`. Eureka Discovery Client will also be disabled when `spring.cloud.discovery.enabled` is set to `false`.
