@@ -20,7 +20,7 @@ permissions: read-all
 
 jobs:
   deploy-docs:
-    uses: spring-cloud/spring-cloud-github-actions/.github/workflows/deploy-docs.yml@5c311f30a39682b7db09afe9930e14ea1b472927 # v1.1.5
+    uses: spring-cloud/spring-cloud-github-actions/.github/workflows/deploy-docs.yml@e912431aa5dfde41f3810848cbc97ba5e6bd7c97 # v1.1.6
     with:
       build_refname: ${{ github.event.inputs.build-refname }}
       # Optional overrides - the defaults are correct for every current project:
