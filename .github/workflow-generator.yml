@@ -1,6 +1,9 @@
 workflow:
   generator:
     project:
+      maven-central:
+        blackhole: true
+        mirror: true
       java:
         versions:
           primary: 17
