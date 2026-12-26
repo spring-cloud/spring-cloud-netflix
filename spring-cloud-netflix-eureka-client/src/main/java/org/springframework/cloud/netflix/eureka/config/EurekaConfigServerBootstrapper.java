@@ -17,6 +17,7 @@
 package org.springframework.cloud.netflix.eureka.config;
 
 import java.util.Collections;
+import java.util.List;
 
 import com.netflix.discovery.shared.transport.EurekaHttpClient;
 
@@ -58,13 +59,17 @@ public class EurekaConfigServerBootstrapper implements BootstrapRegistryInitiali
 				return (id) -> Collections.emptyList();
 			}
 			EurekaClientConfigBean config = context.get(EurekaClientConfigBean.class);
-			EurekaHttpClient httpClient = new RestClientTransportClientFactory(
+			RestClientTransportClientFactory clientFactory = new RestClientTransportClientFactory(
 					context.getOrElse(TlsProperties.class, null),
 					context.getOrElse(EurekaClientHttpRequestFactorySupplier.class,
 							new DefaultEurekaClientHttpRequestFactorySupplier(new TimeoutProperties(),
-									Collections.emptySet())))
-				.newClient(HostnameBasedUrlRandomizer.randomEndpoint(config, getPropertyResolver(context)));
-			return new EurekaConfigServerInstanceProvider(httpClient, config)::getInstances;
+									Collections.emptySet())));
+			List<EurekaHttpClient> httpClients = HostnameBasedUrlRandomizer
+				.endpoints(config, getPropertyResolver(context))
+				.stream()
+				.map(clientFactory::newClient)
+				.toList();
+			return new EurekaConfigServerInstanceProvider(httpClients, config)::getInstances;
 		});
 	}
 

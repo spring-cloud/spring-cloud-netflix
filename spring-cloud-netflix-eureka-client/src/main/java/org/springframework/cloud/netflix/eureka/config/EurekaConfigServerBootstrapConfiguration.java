@@ -16,10 +16,13 @@
 
 package org.springframework.cloud.netflix.eureka.config;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import com.netflix.discovery.EurekaClientConfig;
 import com.netflix.discovery.shared.transport.EurekaHttpClient;
+import com.netflix.discovery.shared.transport.TransportClientFactory;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -73,8 +76,16 @@ public class EurekaConfigServerBootstrapConfiguration {
 
 	@Bean
 	public ConfigServerInstanceProvider.Function eurekaConfigServerInstanceProvider(EurekaHttpClient client,
-			EurekaClientConfig config) {
-		return new EurekaConfigServerInstanceProvider(client, config)::getInstances;
+			EurekaClientConfig config, ObjectProvider<TransportClientFactory> clientFactory, Environment env) {
+		List<EurekaHttpClient> clients = new ArrayList<>();
+		clients.add(client);
+		// the client bean uses the first endpoint, the others are only used if it fails
+		clientFactory.ifUnique(factory -> HostnameBasedUrlRandomizer.endpoints(config, env)
+			.stream()
+			.skip(1)
+			.map(factory::newClient)
+			.forEach(clients::add));
+		return new EurekaConfigServerInstanceProvider(clients, config)::getInstances;
 	}
 
 	@Configuration(proxyBeanMethods = false)
@@ -85,9 +96,16 @@ public class EurekaConfigServerBootstrapConfiguration {
 
 		@Bean
 		@ConditionalOnMissingBean(EurekaHttpClient.class)
+		WebClientTransportClientFactory configDiscoveryWebClientTransportClientFactory(
+				ObjectProvider<WebClient.Builder> builder) {
+			return new WebClientTransportClientFactory(builder::getIfAvailable);
+		}
+
+		@Bean
+		@ConditionalOnMissingBean(EurekaHttpClient.class)
 		public WebClientEurekaHttpClient configDiscoveryWebClientEurekaHttpClient(EurekaClientConfigBean config,
-				ObjectProvider<WebClient.Builder> builder, Environment env) {
-			return (WebClientEurekaHttpClient) new WebClientTransportClientFactory(builder::getIfAvailable)
+				WebClientTransportClientFactory clientFactory, Environment env) {
+			return (WebClientEurekaHttpClient) clientFactory
 				.newClient(HostnameBasedUrlRandomizer.randomEndpoint(config, env));
 		}
 
@@ -99,13 +117,19 @@ public class EurekaConfigServerBootstrapConfiguration {
 
 		@Bean
 		@ConditionalOnMissingBean(EurekaHttpClient.class)
-		public RestClientEurekaHttpClient configDiscoveryRestClientEurekaHttpClient(EurekaClientConfigBean config,
+		RestClientTransportClientFactory configDiscoveryRestClientTransportClientFactory(
 				@Nullable TlsProperties properties,
 				EurekaClientHttpRequestFactorySupplier eurekaClientHttpRequestFactorySupplier,
-				ObjectProvider<RestClient.Builder> restClientBuilderProvider, Environment env) {
-			return (RestClientEurekaHttpClient) new RestClientTransportClientFactory(properties,
-					eurekaClientHttpRequestFactorySupplier,
-					() -> restClientBuilderProvider.getIfAvailable(RestClient::builder))
+				ObjectProvider<RestClient.Builder> restClientBuilderProvider) {
+			return new RestClientTransportClientFactory(properties, eurekaClientHttpRequestFactorySupplier,
+					() -> restClientBuilderProvider.getIfAvailable(RestClient::builder));
+		}
+
+		@Bean
+		@ConditionalOnMissingBean(EurekaHttpClient.class)
+		public RestClientEurekaHttpClient configDiscoveryRestClientEurekaHttpClient(EurekaClientConfigBean config,
+				RestClientTransportClientFactory clientFactory, Environment env) {
+			return (RestClientEurekaHttpClient) clientFactory
 				.newClient(HostnameBasedUrlRandomizer.randomEndpoint(config, env));
 		}
 
