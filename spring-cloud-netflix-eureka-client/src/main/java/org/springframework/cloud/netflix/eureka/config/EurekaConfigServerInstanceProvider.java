@@ -30,6 +30,7 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.netflix.eureka.EurekaServiceInstance;
 import org.springframework.http.HttpStatus;
+import org.springframework.lang.Nullable;
 
 /**
  * @author Tang Xiong
@@ -38,7 +39,7 @@ public class EurekaConfigServerInstanceProvider {
 
 	private final Log log;
 
-	private final EurekaHttpClient client;
+	private final List<EurekaHttpClient> clients;
 
 	private final EurekaClientConfig config;
 
@@ -47,8 +48,21 @@ public class EurekaConfigServerInstanceProvider {
 	}
 
 	public EurekaConfigServerInstanceProvider(Log log, EurekaHttpClient client, EurekaClientConfig config) {
+		this(log, List.of(client), config);
+	}
+
+	/**
+	 * @param clients clients for the configured Eureka servers, in the order in which
+	 * they should be tried
+	 * @param config the Eureka client configuration
+	 */
+	EurekaConfigServerInstanceProvider(List<EurekaHttpClient> clients, EurekaClientConfig config) {
+		this(LogFactory.getLog(EurekaConfigServerInstanceProvider.class), clients, config);
+	}
+
+	private EurekaConfigServerInstanceProvider(Log log, List<EurekaHttpClient> clients, EurekaClientConfig config) {
 		this.log = log;
-		this.client = client;
+		this.clients = clients;
 		this.config = config;
 	}
 
@@ -56,17 +70,12 @@ public class EurekaConfigServerInstanceProvider {
 		if (log.isDebugEnabled()) {
 			log.debug("eurekaConfigServerInstanceProvider finding instances for " + serviceId);
 		}
-		String remoteRegionsStr = config.fetchRegistryForRemoteRegions();
-		String[] remoteRegions = remoteRegionsStr == null ? null : remoteRegionsStr.split(",");
-		EurekaHttpResponse<Applications> response = config.getRegistryRefreshSingleVipAddress() == null
-				? client.getApplications(remoteRegions)
-				: client.getVip(config.getRegistryRefreshSingleVipAddress(), remoteRegions);
 		List<ServiceInstance> instances = new ArrayList<>();
-		if (!isSuccessful(response) || response.getEntity() == null) {
+		Applications applications = getApplications();
+		if (applications == null) {
 			return instances;
 		}
 
-		Applications applications = response.getEntity();
 		applications.shuffleInstances(config.shouldFilterOnlyUpInstances());
 		List<InstanceInfo> infos = applications.getInstancesByVirtualHostName(serviceId);
 		for (InstanceInfo info : infos) {
@@ -77,6 +86,36 @@ public class EurekaConfigServerInstanceProvider {
 					+ ", " + instances);
 		}
 		return instances;
+	}
+
+	@Nullable
+	private Applications getApplications() {
+		RuntimeException failure = null;
+		for (EurekaHttpClient client : clients) {
+			try {
+				EurekaHttpResponse<Applications> response = getApplications(client);
+				if (isSuccessful(response) && response.getEntity() != null) {
+					return response.getEntity();
+				}
+				log.warn("Fetching the registry from a Eureka server failed with status code "
+						+ response.getStatusCode());
+			}
+			catch (RuntimeException ex) {
+				log.warn("Fetching the registry from a Eureka server failed: " + ex.getMessage());
+				failure = ex;
+			}
+		}
+		if (failure != null) {
+			throw failure;
+		}
+		return null;
+	}
+
+	private EurekaHttpResponse<Applications> getApplications(EurekaHttpClient client) {
+		String remoteRegionsStr = config.fetchRegistryForRemoteRegions();
+		String[] remoteRegions = remoteRegionsStr == null ? null : remoteRegionsStr.split(",");
+		return config.getRegistryRefreshSingleVipAddress() == null ? client.getApplications(remoteRegions)
+				: client.getVip(config.getRegistryRefreshSingleVipAddress(), remoteRegions);
 	}
 
 	private boolean isSuccessful(EurekaHttpResponse<Applications> response) {

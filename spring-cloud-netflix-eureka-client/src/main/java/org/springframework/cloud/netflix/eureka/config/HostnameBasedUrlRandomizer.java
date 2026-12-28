@@ -61,9 +61,24 @@ public final class HostnameBasedUrlRandomizer implements EndpointUtils.ServiceUr
 	}
 
 	public static String getEurekaUrl(EurekaClientConfig config, String hostname) {
-		List<String> urls = EndpointUtils.getDiscoveryServiceUrls(config, EurekaClientConfigBean.DEFAULT_ZONE,
+		return getEurekaUrls(config, hostname).get(0);
+	}
+
+	private static List<String> getEurekaUrls(EurekaClientConfig config, String hostname) {
+		return EndpointUtils.getDiscoveryServiceUrls(config, EurekaClientConfigBean.DEFAULT_ZONE,
 				new HostnameBasedUrlRandomizer(hostname));
-		return urls.get(0);
+	}
+
+	static List<DefaultEndpoint> endpoints(EurekaClientConfig config, Environment env) {
+		return endpoints(config, env.getProperty(EUREKA_INSTANCE_HOSTNAME));
+	}
+
+	static List<DefaultEndpoint> endpoints(EurekaClientConfig config, PropertyResolver propertyResolver) {
+		return endpoints(config, propertyResolver.get(EUREKA_INSTANCE_HOSTNAME, String.class, null));
+	}
+
+	private static List<DefaultEndpoint> endpoints(EurekaClientConfig config, String hostname) {
+		return getEurekaUrls(config, hostname).stream().map(DefaultEndpoint::new).toList();
 	}
 
 	public static DefaultEndpoint randomEndpoint(EurekaClientConfig config, Environment env) {
